@@ -1,11 +1,11 @@
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const CACHE_NAME = `app-cache-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",
-  "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
+  "/icons/pwa-192x192.png",
+  "/icons/pwa-512x512.png",
 ];
 
 self.addEventListener("install", (event) => {
