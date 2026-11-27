@@ -23,7 +23,7 @@ export default function FightCardModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-background/70 flex items-end justify-center">
+    <div className="z-10 fixed inset-0 bg-background/70 flex items-end justify-center">
       <div className="w-full h-full max-h-[95dvh] bg-background p-4 rounded-t-lg overflow-y-auto overflow-x-hidden">
         <header className="flex justify-between items-start">
           <h2 className="text-xl font-bold mb-2">Fight Card</h2>
