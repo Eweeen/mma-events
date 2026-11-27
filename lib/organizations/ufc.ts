@@ -1,13 +1,12 @@
-"use server";
-
 import {
+  Fight,
+  Fighter,
   Organizer,
   UfcEvent,
-  UfcFight,
   UfcFightCard,
-  UfcFighter,
 } from "@/types/event";
 import * as cheerio from "cheerio";
+import { fetchCardPage, validDate, webUrl } from "./fight-card-source";
 
 const UFC_URL = "https://www.ufc.com";
 const EVENTS_UPCOMING = `${UFC_URL}/events#events-list-upcoming`;
@@ -26,7 +25,7 @@ export async function getUfcPastEvents() {
 }
 
 export async function getUfcFightCard(url: string) {
-  const res = await fetch(UFC_URL + url, { next: { revalidate: 60 } });
+  const res = await fetchCardPage(new URL(url, UFC_URL).href);
   const html = await res.text();
   return parseCard(html);
 }
@@ -120,15 +119,12 @@ function parseCard(html: string): UfcFightCard {
 function parseFightCard(
   $: cheerio.CheerioAPI,
   selector: string,
-): { date: Date; fights: UfcFight[] } {
-  const fights: UfcFight[] = [];
+): { date?: Date; fights: Fight[] } {
+  const fights: Fight[] = [];
 
   const $container = $(selector).first();
 
-  const $timeEl = $container.find("time").first();
-  const date = $timeEl.attr("datetime")
-    ? new Date($timeEl.attr("datetime")!)
-    : new Date(NaN);
+  const date = validDate($container.find("time").first().attr("datetime"));
 
   $container.find(".l-listing__item").each((index, fightEl) => {
     const $fight = $(fightEl);
@@ -159,22 +155,22 @@ function parseFightCard(
       .find(".c-listing-fight__country.c-listing-fight__country--blue")
       .first();
 
-    const redCorner: UfcFighter = {
+    const redCorner: Fighter = {
       name: redCornerName,
       rank: $redCornerRank.text(),
-      url: $redCorner.find("a").attr("href") ?? "",
-      imageUrl: $redCorner.find("img").attr("src") ?? "",
+      url: webUrl($redCorner.find("a").attr("href"), UFC_URL),
+      imageUrl: webUrl($redCorner.find("img").attr("src"), UFC_URL),
       country: $redCountry.find(".c-listing-fight__country-text").text(),
-      countryFlagUrl: $redCountry.find("img").attr("src") ?? "",
+      countryFlagUrl: webUrl($redCountry.find("img").attr("src"), UFC_URL),
     };
 
-    const blueCorner: UfcFighter = {
+    const blueCorner: Fighter = {
       name: blueCornerName,
       rank: $blueCornerRank.text(),
-      url: $blueCorner.find("a").attr("href") ?? "",
-      imageUrl: $blueCorner.find("img").attr("src") ?? "",
+      url: webUrl($blueCorner.find("a").attr("href"), UFC_URL),
+      imageUrl: webUrl($blueCorner.find("img").attr("src"), UFC_URL),
       country: $blueCountry.find(".c-listing-fight__country-text").text(),
-      countryFlagUrl: $blueCountry.find("img").attr("src") ?? "",
+      countryFlagUrl: webUrl($blueCountry.find("img").attr("src"), UFC_URL),
     };
 
     fights.push({

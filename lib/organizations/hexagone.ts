@@ -1,8 +1,7 @@
-"use server";
-
 import { HexagoneEvent, Organizer } from "@/types/event";
 import * as cheerio from "cheerio";
 import { parseFrenchDate } from "../date";
+import { webUrl } from "./fight-card-source";
 
 const HEXAGONE_URL = "https://hexagonemma.fr/evenements";
 
@@ -35,8 +34,10 @@ function parseFights(html: string, isPast: boolean): HexagoneEvent[] {
 
     const name = $article.find(".bde-heading").text().trim();
     const imageUrl = $article.find("img").attr("src") ?? "";
-    const fightCardImage =
-      $article.find("[data-type='lightbox']").attr("href") ?? "";
+    const fightCardImage = webUrl(
+      $article.find("a[data-type='lightbox']").attr("href"),
+      HEXAGONE_URL,
+    ) ?? "";
     const text = $article.find(".bde-text").text().trim();
     const rawDate = text.split("–")[0].trim();
     const date = parseFrenchDate(rawDate);
@@ -47,7 +48,7 @@ function parseFights(html: string, isPast: boolean): HexagoneEvent[] {
         ? date.getTime() + Math.floor(Math.random() * 1000)
         : Math.random(),
       name,
-      url: "",
+      url: fightCardImage,
       fightCardImage,
       imageUrl,
       date: date ?? new Date(),

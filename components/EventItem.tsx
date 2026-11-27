@@ -3,13 +3,13 @@ import {
   HexagoneEvent,
   KswEvent,
   UfcEvent,
-  UfcFightCard,
+  FightCard,
 } from "@/types/event";
 import Image from "next/image";
 import { JSX, useState } from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
-import { getFightCard } from "@/lib/event";
+import { getFightCard } from "@/lib/fight-card";
 import FightCardModal from "./FightCardModal";
 
 interface EventItemProps {
@@ -18,24 +18,36 @@ interface EventItemProps {
 
 export default function EventItem({ event }: EventItemProps): JSX.Element {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
-  const [fightCardData, setFightCardData] = useState<UfcFightCard | null>(null);
+  const [fightCardData, setFightCardData] = useState<FightCard | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleClick = async () => {
-    if (!event.url) {
-      console.error("No URL available for this event");
+    if (isLoading) return;
+    setIsModalOpen(true);
+    const url = event.url || ("fightCardImage" in event ? event.fightCardImage : "");
+    if (!url) {
+      setFightCardData({ sections: [] });
       return;
     }
 
-    const fightCard = await getFightCard(event.organizer, event.url);
-    setFightCardData(fightCard);
-    setIsModalOpen(true);
+    setFightCardData(null);
+    setIsLoading(true);
+    try {
+      setFightCardData(await getFightCard(event.organizer, url));
+    } catch {
+      setFightCardData({ sections: [], unavailable: true });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <>
       <button
+        type="button"
         className="relative w-full flex flex-col gap-2 items-center"
         onClick={handleClick}
+        aria-haspopup="dialog"
       >
         {"imageUrl" in event ? (
           <>

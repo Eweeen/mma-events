@@ -55,37 +55,52 @@ export interface HexagoneEvent extends Event {
 
 export interface UfcFightCard {
   mainCard: {
-    date: Date;
-    fights: UfcFight[]
+    date?: Date;
+    fights: Fight[];
   };
   prelims: {
-    date: Date;
-    fights: UfcFight[]
+    date?: Date;
+    fights: Fight[];
   };
   earlyPrelims?: {
-    date: Date;
-    fights: UfcFight[]
+    date?: Date;
+    fights: Fight[];
   };
 }
 
-export interface UfcFight {
+export interface FightCard {
+  sections: FightCardSection[];
+  imageUrl?: string;
+  sourceUrl?: string;
+  unavailable?: boolean;
+}
+
+export interface FightCardSection {
+  title: string;
+  date?: Date;
+  schedule?: string;
+  fights: Fight[];
+}
+
+export interface Fight {
   order: number;
-  weightClass: string;
-  redCorner: UfcFighter;
-  blueCorner: UfcFighter;
+  weightClass?: string;
+  redCorner: Fighter;
+  blueCorner: Fighter;
   result?: {
-    winner: "red" | "blue";
-    method: string;
-    round: number;
-    time: string;
+    winner?: "red" | "blue";
+    summary?: string;
+    method?: string;
+    round?: number;
+    time?: string;
   };
 }
 
-export interface UfcFighter {
+export interface Fighter {
   name: string;
-  rank: string;
-  url: string;
-  imageUrl: string;
-  country: string;
-  countryFlagUrl: string;
+  rank?: string;
+  url?: string;
+  imageUrl?: string;
+  country?: string;
+  countryFlagUrl?: string;
 }
