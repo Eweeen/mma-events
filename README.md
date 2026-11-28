@@ -11,10 +11,10 @@ Application web Next.js pour suivre les événements MMA à venir.
 
 ## Installation
 
-Prérequis:
+Prérequis
 
-- Node.js 18 ou plus.
-- `pnpm`.
+- Node.js 22.13 ou plus.
+- La version de pnpm déclarée dans `package.json`.
 
 Installer les dépendances:
 
