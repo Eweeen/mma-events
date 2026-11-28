@@ -2,14 +2,34 @@ import { Event, type FightCardSection, Organizer } from "@/types/event";
 import * as cheerio from "cheerio";
 import { parseLongEnglishDate } from "../date";
 import { EARLY_PRELIMS, FIGHT_CARD, MAIN_CARD, PRELIMS, fetchCardPage, fetchEventList, webUrl } from "./fight-card-source";
+import {
+  getSherdogCageWarriorsFightCard,
+  getSherdogCageWarriorsUpcomingEvents,
+  isCageWarriorsSherdogEvent,
+} from "./cage-warriors-sherdog";
 
 const CAGE_WARRIORS_URL = "https://cagewarriors.com/cage-warriors-events/";
 
 export async function getCageWarriorsUpcomingEvents() {
-  return parseFights(await fetchEventList(CAGE_WARRIORS_URL));
+  try {
+    return parseFights(await fetchEventList(CAGE_WARRIORS_URL));
+  } catch (officialError) {
+    try {
+      return await getSherdogCageWarriorsUpcomingEvents();
+    } catch (fallbackError) {
+      throw new AggregateError(
+        [officialError, fallbackError],
+        "Cage Warriors event sources unavailable",
+      );
+    }
+  }
 }
 
 export async function getCageWarriorsFightCard(url: string): Promise<FightCardSection[]> {
+  if (isCageWarriorsSherdogEvent(new URL(url))) {
+    return getSherdogCageWarriorsFightCard(url);
+  }
+
   const $ = cheerio.load(await (await fetchCardPage(url)).text());
   const sections: FightCardSection[] = [{ title: FIGHT_CARD, fights: [] }];
   let section = sections[0];

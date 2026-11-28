@@ -54,7 +54,8 @@ export async function getKswFightCard(url: string): Promise<FightCardSection[]> 
 
     const winner = sides.first().find(".win-info").length ? "red"
       : sides.last().find(".win-info").length ? "blue" : undefined;
-    const summary = center.parent().siblings(".row").find(".fs-4").first().text().trim();
+    const rawSummary = center.parent().siblings(".row").find(".fs-4").first().text().trim();
+    const summary = winner ? rawSummary.replace(/^.+?\s+(?:by|przez)\s+/i, "") : rawSummary;
     const weight = center.find(".fightcard-center-block-weight span").text().trim();
     fights.push({
       order,

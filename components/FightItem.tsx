@@ -60,12 +60,10 @@ export default function FightItem({ fight }: { fight: Fight }) {
     [result?.method, result?.round && `Round ${result.round}`, result?.time]
       .filter(Boolean)
       .join(" · ");
-  const winner =
-    result?.winner === "red"
-      ? redCorner.name
-      : result?.winner === "blue"
-        ? blueCorner.name
-        : undefined;
+  const corners = [
+    { side: "red", fighter: redCorner },
+    { side: "blue", fighter: blueCorner },
+  ] as const;
 
   return (
     <div className="bg-foreground/10 p-2 rounded-md mb-4">
@@ -82,34 +80,39 @@ export default function FightItem({ fight }: { fight: Fight }) {
       <div className="flex justify-between items-center gap-2">
         {showPortraits && <FighterPortrait fighter={redCorner} side="red" />}
         <div className="min-w-0 flex-1 flex flex-col items-center text-center wrap-break-word">
-          {[redCorner, blueCorner].map((fighter, index) => (
-            <div key={index}>
-              {index === 1 && <p>VS</p>}
-              {fighter.url ? (
-                <a
-                  href={fighter.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:underline"
-                >
-                  {fighter.name}
-                </a>
-              ) : (
-                <p>{fighter.name}</p>
-              )}
-            </div>
-          ))}
+          {corners.map(({ side, fighter }) => {
+            const isWinner = result?.winner === side;
+            const name = (
+              <span className={isWinner ? "font-semibold text-green-800 dark:text-green-400" : undefined}>
+                {fighter.name}
+                {isWinner && <span className="sr-only">, vainqueur</span>}
+              </span>
+            );
+
+            return (
+              <div key={side}>
+                {side === "blue" && <p>VS</p>}
+                {fighter.url ? (
+                  <a
+                    href={fighter.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:underline"
+                  >
+                    {name}
+                  </a>
+                ) : (
+                  <p>{name}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
         {showPortraits && <FighterPortrait fighter={blueCorner} side="blue" />}
       </div>
 
-      {(winner || resultText) && (
-        <div className="text-sm text-center mt-2">
-          {winner && !result?.summary && (
-            <p className="font-semibold">Victoire de {winner}</p>
-          )}
-          {resultText && <p>{resultText}</p>}
-        </div>
+      {resultText && (
+        <p className="text-sm text-center mt-2">{resultText}</p>
       )}
     </div>
   );

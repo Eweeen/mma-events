@@ -3,6 +3,7 @@
 import { Organizer, type FightCard } from "@/types/event";
 import { getAresFightCard } from "./organizations/ares";
 import { getCageWarriorsFightCard } from "./organizations/cage-warriors";
+import { isCageWarriorsSherdogEvent } from "./organizations/cage-warriors-sherdog";
 import { getHexagoneFightCard } from "./organizations/hexagone";
 import { EARLY_PRELIMS, MAIN_CARD, PRELIMS, webUrl } from "./organizations/fight-card-source";
 import { getKswFightCard } from "./organizations/ksw";
@@ -34,7 +35,9 @@ export async function getFightCard(organizer: Organizer, eventUrl: string): Prom
   if (!resolved) return { sections: [] };
 
   const url = new URL(resolved);
-  if (url.origin !== source.origin || !source.path.test(url.pathname)) return { sections: [] };
+  const matchesSource = url.origin === source.origin && source.path.test(url.pathname);
+  const matchesFallback = organizer === Organizer.CAGE_WARRIORS && isCageWarriorsSherdogEvent(url);
+  if (!matchesSource && !matchesFallback) return { sections: [] };
   if (organizer === Organizer.ARES && /^\/fr\/events\/?$/.test(url.pathname)
     && !/^\d+$/.test(url.searchParams.get("competition") ?? "")) {
     return { sections: [] };

@@ -105,12 +105,15 @@ function parsePflCardFragment($: cheerio.CheerioAPI, url: string): FightCardSect
       if (!redCorner?.name || !blueCorner?.name) return [];
 
       const method = collapsed.find(".winBy").first().text().trim();
+      const roundTime = collapsed.find(".roundTime").first().text().trim();
+      const round = Number(roundTime.match(/\bR(?:d|ound)?\.?\s*(\d+)\b/i)?.[1]) || undefined;
+      const time = roundTime.match(/\b\d+:[0-5]\d\b/)?.[0];
       return [{
         order,
         redCorner,
         blueCorner,
         weightClass: collapsed.find("h5").first().text().trim(),
-        result: method ? { method } : undefined,
+        result: method || round || time ? { method: method || undefined, round, time } : undefined,
       } satisfies Fight];
     });
 
