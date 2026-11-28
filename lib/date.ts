@@ -25,6 +25,7 @@ export function parseLongEnglishDate(rawDate: string): Date | null {
 export function parseEventDate(
   rawDate: string,
   direction: "past" | "future",
+  reference = new Date(),
 ): Date | null {
   if (!rawDate) return null;
 
@@ -32,7 +33,7 @@ export function parseEventDate(
   const cleaned = rawDate.split(",").pop()?.trim();
   if (!cleaned) return null;
 
-  const now = new Date();
+  const now = reference;
   let year = now.getFullYear();
   let candidate = new Date(`${cleaned} ${year}`);
 
@@ -141,7 +142,7 @@ export function parseAresDate(rawText: string): Date | null {
  * Retourne null si le format ne correspond pas.
  */
 export function parseFrenchDate(rawDate: string): Date | null {
-  const match = rawDate.match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/);
+  const match = rawDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/);
   if (!match) return null;
 
   const [, day, month, yearRaw] = match;
@@ -151,5 +152,7 @@ export function parseFrenchDate(rawDate: string): Date | null {
 
   const date = new Date(year, Number(month) - 1, Number(day));
 
-  return isNaN(date.getTime()) ? null : date;
+  return date.getMonth() === Number(month) - 1 && date.getDate() === Number(day)
+    ? date
+    : null;
 }

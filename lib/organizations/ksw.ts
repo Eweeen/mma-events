@@ -1,23 +1,19 @@
 import { type Fight, type FightCardSection, type Fighter, KswEvent, Organizer } from "@/types/event";
 import * as cheerio from "cheerio";
 import { parseKswDate } from "../date";
-import { FIGHT_CARD, fetchCardPage, flagCountry, webUrl } from "./fight-card-source";
+import { FIGHT_CARD, fetchCardPage, fetchEventList, flagCountry, webUrl } from "./fight-card-source";
 
 const BASE_URL = "https://www.kswmma.com";
 const KSW_URL = "https://www.kswmma.com/en/events";
 
-export async function getKswUpcomingEvents() {
-  const res = await fetch(KSW_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  const fights = parseFights(html);
-  return fights.filter((fight) => fight.date >= new Date());
-}
-
-export async function getKswPastEvents() {
-  const res = await fetch(KSW_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  const fights = parseFights(html);
-  return fights.filter((fight) => fight.date < new Date());
+export async function getKswEvents() {
+  const events = parseFights(await fetchEventList(KSW_URL));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return {
+    upcoming: events.filter(({ date }) => date >= today),
+    past: events.filter(({ date }) => date < today),
+  };
 }
 
 export async function getKswFightCard(url: string): Promise<FightCardSection[]> {

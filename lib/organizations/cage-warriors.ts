@@ -1,14 +1,12 @@
 import { Event, type FightCardSection, Organizer } from "@/types/event";
 import * as cheerio from "cheerio";
 import { parseLongEnglishDate } from "../date";
-import { EARLY_PRELIMS, FIGHT_CARD, MAIN_CARD, PRELIMS, fetchCardPage, webUrl } from "./fight-card-source";
+import { EARLY_PRELIMS, FIGHT_CARD, MAIN_CARD, PRELIMS, fetchCardPage, fetchEventList, webUrl } from "./fight-card-source";
 
 const CAGE_WARRIORS_URL = "https://cagewarriors.com/cage-warriors-events/";
 
 export async function getCageWarriorsUpcomingEvents() {
-  const res = await fetch(CAGE_WARRIORS_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html);
+  return parseFights(await fetchEventList(CAGE_WARRIORS_URL));
 }
 
 export async function getCageWarriorsFightCard(url: string): Promise<FightCardSection[]> {
@@ -78,7 +76,8 @@ function parseFights(html: string): Event[] {
 
     const name = $article.find(".et_pb_text_inner h3").text().trim();
     const rawDate = $article.find(".et_pb_text_inner p").first().text().trim();
-    const parsedDate = parseLongEnglishDate(rawDate) ?? new Date();
+    const parsedDate = parseLongEnglishDate(rawDate);
+    if (!name || !parsedDate) return;
     const $locationEl = $article.find(".et_pb_text_inner p").eq(1).clone();
     $locationEl.find(".et-pb-icon").remove(); // retire l'icône avant d'extraire le texte
     const location = $locationEl.text().trim();
@@ -86,10 +85,10 @@ function parseFights(html: string): Event[] {
       $article.find(".et_pb_button_alignment_right a").attr("href"),
       CAGE_WARRIORS_URL,
     ) ?? "";
-    const imageUrl = $article.find("img").attr("src") ?? "";
+    const imageUrl = webUrl($article.find("img").attr("src"), CAGE_WARRIORS_URL) ?? "";
 
     fights.push({
-      id: parsedDate.getTime() + Math.floor(Math.random() * 1000),
+      id: parsedDate.getTime(),
       name,
       url,
       imageUrl,

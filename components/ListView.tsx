@@ -1,13 +1,10 @@
 "use client";
 
 import {
-  Event,
   EventResponse,
-  HexagoneEvent,
-  KswEvent,
+  MmaEvent,
   organizations,
   Organizer,
-  UfcEvent,
 } from "@/types/event";
 import { JSX, useState } from "react";
 import { Tabs } from "./Tabs";
@@ -22,7 +19,7 @@ export default function ListView({ events }: ListViewProps): JSX.Element {
     organizations[0].name,
   );
 
-  let filteredEvents: Array<Event | UfcEvent | KswEvent | HexagoneEvent>;
+  let filteredEvents: MmaEvent[];
 
   switch (selectedTab) {
     case Organizer.PFL:
@@ -57,7 +54,7 @@ export default function ListView({ events }: ListViewProps): JSX.Element {
       <div className="flex flex-col gap-4">
         {filteredEvents.map((event) => (
           <div
-            key={event.id}
+            key={event.url || `${event.id}-${event.name}`}
             className="relative w-full flex flex-col gap-2 items-center"
           >
             <EventItem event={event} />

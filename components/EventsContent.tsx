@@ -1,6 +1,6 @@
 "use client";
 
-import { EventResponse } from "@/types/event";
+import type { EventResponse, MmaEvent } from "@/types/event";
 import { CalendarDays, List } from "lucide-react";
 import { JSX, useState } from "react";
 import ListView from "./ListView";
@@ -8,10 +8,12 @@ import CalendarView from "./CalendarView";
 
 interface EventsContentProps {
   events: EventResponse;
+  pastEvents: MmaEvent[];
 }
 
 export default function EventsContent({
   events,
+  pastEvents,
 }: EventsContentProps): JSX.Element {
   const [view, setView] = useState<"list" | "calendar">("calendar");
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
@@ -42,6 +44,7 @@ export default function EventsContent({
       ) : (
         <CalendarView
           events={events}
+          pastEvents={pastEvents}
           selectedDate={selectedDate}
           onDateSelect={setSelectedDate}
         />

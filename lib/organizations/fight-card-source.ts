@@ -18,7 +18,8 @@ export function webUrl(value: string | undefined, base: string) {
 
 export async function fetchCardPage(url: string, options?: RequestInit) {
   const response = await fetch(url, {
-    next: options?.cache === "no-store" ? undefined : { revalidate: 60 },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
     ...options,
     redirect: "error",
   });
@@ -26,6 +27,17 @@ export async function fetchCardPage(url: string, options?: RequestInit) {
     throw new Error(`Fight card source returned ${response.status}`);
   }
   return response;
+}
+
+export async function fetchEventList(url: string) {
+  const response = await fetch(url, {
+    next: { revalidate: 60 },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Event source returned ${response.status}`);
+  }
+  return response.text();
 }
 
 export function validDate(value: string | undefined) {

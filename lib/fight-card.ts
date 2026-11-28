@@ -3,6 +3,7 @@
 import { Organizer, type FightCard } from "@/types/event";
 import { getAresFightCard } from "./organizations/ares";
 import { getCageWarriorsFightCard } from "./organizations/cage-warriors";
+import { getHexagoneFightCard } from "./organizations/hexagone";
 import { EARLY_PRELIMS, MAIN_CARD, PRELIMS, webUrl } from "./organizations/fight-card-source";
 import { getKswFightCard } from "./organizations/ksw";
 import { getPflFightCard } from "./organizations/pfl";
@@ -14,7 +15,7 @@ const sources: Record<Organizer, { origin: string; path: RegExp }> = {
   [Organizer.KSW]: { origin: "https://www.kswmma.com", path: /^\/en\/event\/[^/]+\/?$/ },
   [Organizer.HEXAGONE]: {
     origin: "https://hexagonemma.fr",
-    path: /^\/wp-content\/uploads\/.+\.(?:jpe?g|png|webp|avif)$/i,
+    path: /^(?:\/event\/[a-z0-9-]+\/?|\/wp-content\/uploads\/.+\.(?:jpe?g|png|webp|avif))$/i,
   },
   [Organizer.CAGE_WARRIORS]: { origin: "https://cagewarriors.com", path: /^\/[a-z0-9-]+\/?$/i },
   [Organizer.ARES]: {
@@ -60,7 +61,9 @@ export async function getFightCard(organizer: Organizer, eventUrl: string): Prom
       case Organizer.CAGE_WARRIORS:
         return { sections: await getCageWarriorsFightCard(sourceUrl), sourceUrl };
       case Organizer.HEXAGONE:
-        return { sections: [], imageUrl: sourceUrl, sourceUrl };
+        return url.pathname.startsWith("/wp-content/uploads/")
+          ? { sections: [], imageUrl: sourceUrl, sourceUrl }
+          : { sections: await getHexagoneFightCard(sourceUrl), sourceUrl };
     }
   } catch (error) {
     console.error(`Fight card unavailable for ${organizer}`, error);

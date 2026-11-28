@@ -1,58 +1,31 @@
-import {
-  Event,
-  HexagoneEvent,
-  KswEvent,
-  UfcEvent,
-  FightCard,
-} from "@/types/event";
+import { type MmaEvent, organizations } from "@/types/event";
 import Image from "next/image";
 import { JSX, useState } from "react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
-import { getFightCard } from "@/lib/fight-card";
 import FightCardModal from "./FightCardModal";
 
 interface EventItemProps {
-  event: Event | UfcEvent | KswEvent | HexagoneEvent;
+  event: MmaEvent;
 }
 
 export default function EventItem({ event }: EventItemProps): JSX.Element {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
-  const [fightCardData, setFightCardData] = useState<FightCard | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const handleClick = async () => {
-    if (isLoading) return;
-    setIsModalOpen(true);
-    const url = event.url || ("fightCardImage" in event ? event.fightCardImage : "");
-    if (!url) {
-      setFightCardData({ sections: [] });
-      return;
-    }
-
-    setFightCardData(null);
-    setIsLoading(true);
-    try {
-      setFightCardData(await getFightCard(event.organizer, url));
-    } catch {
-      setFightCardData({ sections: [], unavailable: true });
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const date = event.calendarDate ? parseISO(event.calendarDate) : event.date;
+  const logo = organizations.find(({ name }) => name === event.organizer)?.logo;
 
   return (
     <>
       <button
         type="button"
         className="relative w-full flex flex-col gap-2 items-center"
-        onClick={handleClick}
+        onClick={() => setIsModalOpen(true)}
         aria-haspopup="dialog"
       >
         {"imageUrl" in event ? (
           <>
             <Image
-              src={event.imageUrl}
+              src={event.imageUrl || logo || "/logo.png"}
               alt={event.name}
               width={400}
               height={200}
@@ -68,7 +41,7 @@ export default function EventItem({ event }: EventItemProps): JSX.Element {
                 </h3>
               )}
               <p className="text-center">
-                {format(event.date, "EEEE dd MMM yyyy", { locale: fr })}
+                {format(date, "EEEE dd MMM yyyy", { locale: fr })}
               </p>
               <p className="text-center">{event.location}</p>
             </div>
@@ -81,22 +54,22 @@ export default function EventItem({ event }: EventItemProps): JSX.Element {
                 dangerouslySetInnerHTML={{ __html: event.svg }}
                 className="logo-svg absolute top-6 left-1/2 -translate-x-1/2 w-20 h-auto fill-current text-white dark:text-black"
               ></div>
-              <Image
+              {event.redCornerImage && <Image
                 src={event.redCornerImage}
                 alt="Red Corner"
                 width="205"
                 height="128"
                 loading="lazy"
                 className="absolute w-auto h-32 top-0 right-1/2 translate-x-1/6"
-              />
-              <Image
+              />}
+              {event.blueCornerImage && <Image
                 src={event.blueCornerImage}
                 alt="Blue Corner"
                 width="205"
                 height="128"
                 loading="lazy"
                 className="absolute w-auto h-32 top-0 left-1/2 -translate-x-1/6"
-              />
+              />}
             </div>
 
             <div className="w-full flex flex-col">
@@ -112,11 +85,9 @@ export default function EventItem({ event }: EventItemProps): JSX.Element {
         )}
       </button>
 
-      <FightCardModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        fightCardData={fightCardData}
-      />
+      {isModalOpen && (
+        <FightCardModal event={event} onClose={() => setIsModalOpen(false)} />
+      )}
     </>
   );
 }

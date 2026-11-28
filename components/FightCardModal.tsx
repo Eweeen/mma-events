@@ -1,34 +1,99 @@
-import type { FightCard } from "@/types/event";
-import { format } from "date-fns";
+import { getFightCard } from "@/lib/fight-card";
+import type { FightCard, MmaEvent } from "@/types/event";
+import { addHours, format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import FightItem from "./FightItem";
 
 interface FightCardModalProps {
-  isOpen: boolean;
+  event: MmaEvent;
   onClose: () => void;
-  fightCardData: FightCard | null;
+}
+
+const REFRESH_INTERVAL_MS = 30_000;
+
+function shouldAutoRefresh(event: MmaEvent, card: FightCard | null, now: Date) {
+  const fights = card?.sections.flatMap(({ fights }) => fights);
+  if (fights?.length && fights.every(({ result }) => result)) return false;
+
+  const sectionDates = card?.sections.flatMap(({ date }) => date ? [date.getTime()] : []) ?? [];
+  if (sectionDates.length || !event.calendarDate) {
+    const start = sectionDates.length
+      ? new Date(Math.min(...sectionDates))
+      : addHours(event.date, -3);
+    return now >= start && now < addHours(event.date > start ? event.date : start, 12);
+  }
+
+  // Les listes de certaines organisations indiquent seulement le jour du gala.
+  const day = parseISO(event.calendarDate);
+  return now >= day && now < addHours(day, 36);
 }
 
 export default function FightCardModal({
-  isOpen,
+  event,
   onClose,
-  fightCardData,
 }: FightCardModalProps) {
   const titleId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const [fightCardData, setFightCardData] = useState<FightCard | null>(null);
+  const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [isRefreshing, startTransition] = useTransition();
+  const poster = "fightCardImage" in event ? event.fightCardImage : undefined;
+  const url = event.url || poster;
+  const canRefresh = !!url && url !== poster;
+  const autoRefresh = canRefresh && shouldAutoRefresh(event, fightCardData, new Date());
+
+  const refresh = useCallback(() => {
+    if (!url || inFlight.current) return;
+    inFlight.current = true;
+    startTransition(async () => {
+      try {
+        const card = await getFightCard(event.organizer, url);
+        if (card.unavailable) {
+          setFailed(true);
+          return;
+        }
+        setFightCardData(card);
+        setLastCheckedAt(new Date());
+        setFailed(false);
+      } catch {
+        setFailed(true);
+      } finally {
+        inFlight.current = false;
+      }
+    });
+  }, [event.organizer, url]);
+
   useEffect(() => {
-    if (!isOpen) return;
     const trigger = document.activeElement;
     closeButton.current?.focus({ preventScroll: true });
     return () => {
       if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
     };
-  }, [isOpen]);
+  }, []);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!canRefresh) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && shouldAutoRefresh(event, fightCardData, new Date())) {
+        refresh();
+      }
+    }, REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [canRefresh, event, fightCardData, refresh]);
+
+  const hasResults = fightCardData?.sections.some(({ fights }) =>
+    fights.some(({ result }) => result),
+  );
+  const sourceUrl = fightCardData?.sourceUrl ?? (url?.startsWith("https://") ? url : undefined);
 
   return (
     <div data-fight-card-modal className="z-10 fixed inset-0 bg-background/70 flex items-end justify-center">
@@ -42,13 +107,45 @@ export default function FightCardModal({
         }}
       >
         <header className="flex justify-between items-start">
-          <h2 id={titleId} className="text-xl font-bold mb-2">Fight Card</h2>
+          <h2 id={titleId} className="text-xl font-bold mb-2">{event.name}</h2>
           <button ref={closeButton} type="button" onClick={onClose} aria-label="Fermer la fight card">
             <X className="inline-block size-6" />
           </button>
         </header>
 
-        {!fightCardData && <p role="status">Chargement des combats…</p>}
+        {canRefresh && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={isRefreshing}
+              className="flex items-center gap-2 rounded-xl bg-foreground/10 px-3 py-2 disabled:opacity-50"
+            >
+              <RefreshCw aria-hidden="true" className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              Actualiser les résultats
+            </button>
+            <p role="status" className="text-sm">
+              {isRefreshing ? "Actualisation…" : lastCheckedAt
+                ? `Vérifié à ${format(lastCheckedAt, "HH:mm:ss")}`
+                : ""}
+            </p>
+            {autoRefresh && (
+              <p className="basis-full text-sm">Actualisation automatique toutes les 30 s</p>
+            )}
+          </div>
+        )}
+
+        {url && !fightCardData && !failed && <p role="status">Chargement des combats…</p>}
+        {failed && (
+          <p role="status">
+            {fightCardData
+              ? "Actualisation impossible. Les derniers résultats reçus restent affichés."
+              : "Impossible de charger la carte des combats pour le moment."}
+          </p>
+        )}
+        {canRefresh && fightCardData?.sections.length ? (
+          !hasResults && <p>Aucun résultat publié sur la carte officielle pour le moment.</p>
+        ) : null}
 
         {fightCardData?.sections.map(({ title, date, schedule, fights }, index) => (
           <section key={`${title}-${index}`} className="mt-4">
@@ -76,19 +173,13 @@ export default function FightCardModal({
           </a>
         )}
 
-        {fightCardData && !fightCardData.imageUrl && fightCardData.sections.length === 0 && (
-          <div>
-            <p role="status">
-              {fightCardData.unavailable
-                ? "Impossible de charger la carte des combats pour le moment."
-                : "Aucun combat disponible pour cet événement."}
-            </p>
-            {fightCardData.sourceUrl && (
-              <a href={fightCardData.sourceUrl} target="_blank" rel="noreferrer" className="text-blue underline">
-                Voir l’événement sur le site officiel
-              </a>
-            )}
-          </div>
+        {!failed && (!url || (fightCardData && !fightCardData.imageUrl && fightCardData.sections.length === 0)) && (
+          <p role="status">Aucun combat disponible pour cet événement.</p>
+        )}
+        {sourceUrl && canRefresh && (
+          <a href={sourceUrl} target="_blank" rel="noreferrer" className="inline-block mt-4 text-blue underline">
+            Voir l’événement sur le site officiel
+          </a>
         )}
       </div>
     </div>

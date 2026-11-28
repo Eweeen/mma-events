@@ -1,22 +1,18 @@
 import { Event, type Fight, type FightCardSection, type Fighter, Organizer } from "@/types/event";
 import * as cheerio from "cheerio";
 import { parseAresDate } from "../date";
-import { FIGHT_CARD, MAIN_CARD, PRELIMS, fetchCardPage, flagCountry, webUrl } from "./fight-card-source";
+import { FIGHT_CARD, MAIN_CARD, PRELIMS, fetchCardPage, fetchEventList, flagCountry, webUrl } from "./fight-card-source";
 
 const ARES_URL = "https://www.aresfighting.com/fr/events/";
 const ARES_UPCOMING_URL = `${ARES_URL}?filter=upcoming`;
 const ARES_PAST_URL = `${ARES_URL}?filter=past`;
 
 export async function getAresUpcomingEvents() {
-  const res = await fetch(ARES_UPCOMING_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html);
+  return parseFights(await fetchEventList(ARES_UPCOMING_URL));
 }
 
 export async function getAresPastEvents() {
-  const res = await fetch(ARES_PAST_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html);
+  return parseFights(await fetchEventList(ARES_PAST_URL));
 }
 
 export async function getAresFightCard(url: string): Promise<FightCardSection[]> {
@@ -96,13 +92,14 @@ function parseFights(html: string): Event[] {
 
     const style = $div.find("div.inner").attr("style") ?? "";
     const match = style.match(/url\((['"]?)(.*?)\1\)/);
-    const imageUrl = match ? match[2] : "";
+    const imageUrl = webUrl(match?.[2], ARES_URL) ?? "";
 
     const dateDiv = $div.find(".date").first();
-    const date = parseAresDate(dateDiv.text()) ?? new Date();
+    const date = parseAresDate(dateDiv.text());
+    if (!name || !date) return;
 
     fights.push({
-      id: date.getTime() + Math.floor(Math.random() * 1000),
+      id: date.getTime(),
       name,
       url,
       imageUrl,

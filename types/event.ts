@@ -35,9 +35,12 @@ export interface Event {
   url: string;
   imageUrl: string;
   date: Date;
+  calendarDate?: string;
   location: string;
   organizer: Organizer;
 }
+
+export type MmaEvent = Event | UfcEvent | KswEvent | HexagoneEvent;
 
 export interface UfcEvent extends Omit<Event, "imageUrl"> {
   svg: string;

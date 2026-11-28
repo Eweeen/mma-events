@@ -6,22 +6,13 @@ import {
   UfcFightCard,
 } from "@/types/event";
 import * as cheerio from "cheerio";
-import { fetchCardPage, validDate, webUrl } from "./fight-card-source";
+import { fetchCardPage, fetchEventList, validDate, webUrl } from "./fight-card-source";
 
 const UFC_URL = "https://www.ufc.com";
-const EVENTS_UPCOMING = `${UFC_URL}/events#events-list-upcoming`;
-const EVENTS_PAST = `${UFC_URL}/events#events-list-past`;
 
-export async function getUfcUpcomingEvents() {
-  const res = await fetch(EVENTS_UPCOMING, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html, false);
-}
-
-export async function getUfcPastEvents() {
-  const res = await fetch(EVENTS_PAST, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html, true);
+export async function getUfcEvents() {
+  const $ = cheerio.load(await fetchEventList(`${UFC_URL}/events`));
+  return { upcoming: parseFights($, false), past: parseFights($, true) };
 }
 
 export async function getUfcFightCard(url: string) {
@@ -30,8 +21,7 @@ export async function getUfcFightCard(url: string) {
   return parseCard(html);
 }
 
-function parseFights(html: string, isPast: boolean): UfcEvent[] {
-  const $ = cheerio.load(html);
+function parseFights($: cheerio.CheerioAPI, isPast: boolean): UfcEvent[] {
   const fights: UfcEvent[] = [];
 
   const $container = isPast
@@ -59,6 +49,7 @@ function parseFights(html: string, isPast: boolean): UfcEvent[] {
     const date = timestamp
       ? new Date(parseInt(timestamp, 10) * 1000)
       : new Date(NaN);
+    if (!name || !url || Number.isNaN(date.getTime())) return;
 
     const place = $article
       .find(".c-card-event--result__location h5")
@@ -81,7 +72,7 @@ function parseFights(html: string, isPast: boolean): UfcEvent[] {
     // On exclut les événements dont le combat principal n'est pas encore annoncé
     // (ex. "TBD vs TBD" dans l'attribut data-fight-label)
     const fightLabel = $fight.attr("data-fight-label") ?? "";
-    if (/TBD/i.test(fightLabel)) {
+    if (!isPast && /TBD/i.test(fightLabel)) {
       return;
     }
 
@@ -91,7 +82,7 @@ function parseFights(html: string, isPast: boolean): UfcEvent[] {
       $fight.find(".field--name-blue-corner img").first().attr("src") ?? "";
 
     fights.push({
-      id: date.getTime() + Math.floor(Math.random() * 1000),
+      id: date.getTime(),
       url,
       name,
       svg,
@@ -138,8 +129,13 @@ function parseFightCard(
       .find(".js-listing-fight__corner-rank.c-listing-fight__corner-rank span")
       .last();
 
-    const redCornerName = parseName($, $fight, "red");
-    const blueCornerName = parseName($, $fight, "blue");
+    const parseName = (corner: "red" | "blue") => {
+      const name = $fight.find(`.c-listing-fight__corner-name--${corner}`);
+      const parts = name.find("a span");
+      return parts.length
+        ? parts.map((_, part) => $(part).text().trim()).get().join(" ")
+        : name.text().trim();
+    };
 
     const $redCorner = $fight
       .find(".c-listing-fight__corner-image--red")
@@ -156,7 +152,7 @@ function parseFightCard(
       .first();
 
     const redCorner: Fighter = {
-      name: redCornerName,
+      name: parseName("red"),
       rank: $redCornerRank.text(),
       url: webUrl($redCorner.find("a").attr("href"), UFC_URL),
       imageUrl: webUrl($redCorner.find("img").attr("src"), UFC_URL),
@@ -165,7 +161,7 @@ function parseFightCard(
     };
 
     const blueCorner: Fighter = {
-      name: blueCornerName,
+      name: parseName("blue"),
       rank: $blueCornerRank.text(),
       url: webUrl($blueCorner.find("a").attr("href"), UFC_URL),
       imageUrl: webUrl($blueCorner.find("img").attr("src"), UFC_URL),
@@ -173,32 +169,25 @@ function parseFightCard(
       countryFlagUrl: webUrl($blueCountry.find("img").attr("src"), UFC_URL),
     };
 
+    const wins = $fight.find(".c-listing-fight__outcome--win");
+    const winner = wins.closest(".c-listing-fight__corner--red").length ? "red"
+      : wins.closest(".c-listing-fight__corner--blue").length ? "blue" : undefined;
+    const round = Number($fight.find(".c-listing-fight__result-text.round").first().text()) || undefined;
+    const rawTime = $fight.find(".c-listing-fight__result-text.time").first().text().trim();
+    const time = /^\d+:\d{2}$/.test(rawTime) ? rawTime : undefined;
+    const rawMethod = $fight.find(".c-listing-fight__result-text.method").first().text().trim();
+    const method = /[\p{L}]/u.test(rawMethod) ? rawMethod : undefined;
+    const summary = $fight.find(".c-listing-fight__outcome--draw, .c-listing-fight__outcome--nc")
+      .first().text().trim() || undefined;
+
     fights.push({
       order: index,
       weightClass: weightClass.text(),
       redCorner,
       blueCorner,
+      result: winner || method || summary ? { winner, method, round, time, summary } : undefined,
     });
   });
 
   return { date, fights };
-}
-
-function parseName(
-  $: cheerio.CheerioAPI,
-  $fight: cheerio.Cheerio<any>,
-  corner: string,
-): string {
-  const selector = `.c-listing-fight__corner-name--${corner}`;
-  const nameContainer = $fight.find(selector).find("a span");
-
-  if (nameContainer.length === 0) {
-    return $fight.find(selector).find("a").text().trim();
-  } else {
-    let name = "";
-    nameContainer.each((_, nameEl) => {
-      name += $(nameEl).text().trim() + " ";
-    });
-    return name.trim();
-  }
 }

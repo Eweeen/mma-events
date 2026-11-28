@@ -1,24 +1,17 @@
 import { Event, type Fight, type FightCardSection, type Fighter, Organizer } from "@/types/event";
 import * as cheerio from "cheerio";
 import { parseEventDate } from "../date";
-import { MAIN_CARD, PRELIMS, fetchCardPage, flagCountry, validDate, webUrl } from "./fight-card-source";
+import { MAIN_CARD, PRELIMS, fetchCardPage, fetchEventList, flagCountry, validDate, webUrl } from "./fight-card-source";
 
 const PFL_URL = "https://pflmma.com/events";
 
-export async function getPflUpcomingEvents() {
-  const res = await fetch(PFL_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html, false);
-}
-
-export async function getPflPastEvents() {
-  const res = await fetch(PFL_URL, { next: { revalidate: 60 } });
-  const html = await res.text();
-  return parseFights(html, true);
+export async function getPflEvents() {
+  const $ = cheerio.load(await fetchEventList(PFL_URL));
+  return { upcoming: parseFights($, false), past: parseFights($, true) };
 }
 
 export async function getPflFightCard(url: string): Promise<FightCardSection[]> {
-  const response = await fetchCardPage(url, { cache: "no-store" });
+  const response = await fetchCardPage(url);
   const html = await response.text();
   const fallback = parsePflStructuredCard(cheerio.load(html), url);
   const eventTag = html.match(/\bvar event_tag = ['"]([\w-]+)['"]/)?.[1];
@@ -30,7 +23,6 @@ export async function getPflFightCard(url: string): Promise<FightCardSection[]> 
     const origin = new URL(url).origin;
     const fragment = await fetchCardPage(`${origin}/ajax/get_fight_card_component`, {
       method: "POST",
-      cache: "no-store",
       headers: {
         Cookie: cookies,
         Origin: origin,
@@ -41,16 +33,42 @@ export async function getPflFightCard(url: string): Promise<FightCardSection[]> 
       body: new URLSearchParams({ event_tag: eventTag, is_mobile: "0" }),
     });
     const sections = parsePflCardFragment(cheerio.load(await fragment.text()), url);
-    return sections.length
-      ? sections.map((section) => ({
-          ...section,
-          date: fallback.find(({ title }) => title === section.title)?.date,
-        }))
-      : fallback;
+    const structuredFights = fallback.flatMap(({ fights }) => fights);
+    return sections.length ? sections.map((section) => ({
+      ...section,
+      date: fallback.find(({ title }) => title === section.title)?.date,
+      fights: section.fights.map((fight) => {
+        const matched = structuredFights.find((candidate) =>
+          fighterPair(candidate) === fighterPair(fight));
+        if (!matched?.result) return fight;
+
+        const { winner, ...result } = matched.result;
+        const winningName = winner === "red" ? matched.redCorner.name
+          : winner === "blue" ? matched.blueCorner.name : undefined;
+        return {
+          ...fight,
+          result: {
+            ...fight.result,
+            ...result,
+            winner: winningName
+              ? normalizeName(winningName) === normalizeName(fight.redCorner.name) ? "red" : "blue"
+              : fight.result?.winner,
+          },
+        };
+      }),
+    })) : fallback;
   } catch (error) {
     if (fallback.length) return fallback;
     throw error;
   }
+}
+
+function normalizeName(name: string) {
+  return name.normalize("NFD").toLowerCase().replace(/[^\p{L}]/gu, "");
+}
+
+function fighterPair({ redCorner, blueCorner }: Fight) {
+  return [normalizeName(redCorner.name), normalizeName(blueCorner.name)].sort().join("/");
 }
 
 function parsePflCardFragment($: cheerio.CheerioAPI, url: string): FightCardSection[] {
@@ -125,11 +143,16 @@ function parsePflStructuredCard($: cheerio.CheerioAPI, url: string): FightCardSe
         const date = validDate(fight.startDate);
         const section = date && main.date && date < main.date ? prelims : main;
         section.date ??= date;
+        const outcome = fight.description?.match(/^Winner:\s+(.+?)\s+by\s+(.+)$/i);
+        const winnerName = outcome && normalizeName(outcome[1]);
+        const winner = winnerName === normalizeName(red.name) ? "red"
+          : winnerName === normalizeName(blue.name) ? "blue" : undefined;
         section.fights.push({
           order,
           redCorner: { name: red.name, url: webUrl(red.url, url) },
           blueCorner: { name: blue.name, url: webUrl(blue.url, url) },
-          weightClass: fight.description?.split(" - ").slice(1).join(" - "),
+          weightClass: outcome ? undefined : fight.description?.split(" - ").slice(1).join(" - "),
+          result: outcome ? { winner, method: outcome[2] } : undefined,
         });
       });
       return [main, prelims].filter(({ fights }) => fights.length);
@@ -140,9 +163,9 @@ function parsePflStructuredCard($: cheerio.CheerioAPI, url: string): FightCardSe
   return [];
 }
 
-function parseFights(html: string, isPast: boolean): Event[] {
-  const $ = cheerio.load(html);
+function parseFights($: cheerio.CheerioAPI, isPast: boolean): Event[] {
   const fights: Event[] = [];
+  let pastReference = new Date();
 
   const $container = isPast ? $("#nav-past") : $("#nav-upcoming");
 
@@ -154,21 +177,25 @@ function parseFights(html: string, isPast: boolean): Event[] {
     const $article = $(articleEl);
 
     const rawDate = $article.find("h6").first().text().trim();
-    const parsedDate =
-      parseEventDate(rawDate, isPast ? "past" : "future") ?? new Date();
     const name = $article.find("h3").first().text().trim();
     const location = $article.find("p").first().text().trim();
     const imageUrl =
       $article.find("img.event-hub-bg").attr("src")?.trim() ?? "";
-    const matchupsUrl =
-      $article.find('a[href*="/event/"]').attr("href")?.trim() ?? "";
+    const url = webUrl($article.find('a[href*="/event/"]').attr("href"), PFL_URL) ?? "";
+    const year = url.match(/(?:[-/])(20\d{2})(?=-|$)/)?.[1];
+    // The archive is ordered newest first. Explicit years in links anchor the sequence.
+    const date = isPast
+      ? parseEventDate(rawDate, "past", year ? new Date(Number(year), 11, 31) : pastReference)
+      : parseEventDate(rawDate, "future");
+    if (!name || !date) return;
+    if (isPast) pastReference = date;
 
     fights.push({
-      id: parsedDate.getTime() + Math.floor(Math.random() * 1000),
+      id: date.getTime(),
       name,
       location,
-      date: parsedDate,
-      url: matchupsUrl,
+      date,
+      url,
       imageUrl,
       organizer: Organizer.PFL,
     });

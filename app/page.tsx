@@ -1,8 +1,8 @@
-import { getUpcomingEvents } from "@/lib/event";
+import { getEventSchedule } from "@/lib/event";
 import EventsContent from "@/components/EventsContent";
 
 export default async function Home() {
-  const upcomingEvents = await getUpcomingEvents();
+  const { upcoming, past } = await getEventSchedule();
 
-  return <EventsContent events={upcomingEvents} />;
+  return <EventsContent events={upcoming} pastEvents={past} />;
 }
